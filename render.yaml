@@ -2,19 +2,13 @@ services:
   - type: web
     name: forma-training-journal
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /api/health
-    disk:
-      name: forma-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DATA_DIR
-        value: /var/data
       - key: JWT_SECRET
         generateValue: true
       - key: INITIAL_ADMIN_LOGIN
