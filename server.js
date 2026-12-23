@@ -4,8 +4,8 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 
 const root = __dirname
-const dataDir = path.join(root, 'data')
-const secret = process.env.JWT_SECRET || 'local-development-secret-change-before-deployment'
+const dataDir = process.env.DATA_DIR || path.join(root, 'data')
+const secret = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'local-development-secret-change-before-deployment')
 let queue = Promise.resolve()
 
 const files = {
@@ -79,13 +79,15 @@ const filteredEntries = (entries, period, exerciseId) => {
 }
 
 async function initialize() {
+  if (!secret) throw new Error('В production необходимо задать JWT_SECRET')
   await fs.mkdir(dataDir, { recursive: true })
   try { await fs.access(files.users) } catch {
+    const adminLogin = process.env.INITIAL_ADMIN_LOGIN || 'admin'
+    const adminPassword = process.env.INITIAL_ADMIN_PASSWORD
+    if (!adminPassword || adminPassword.length < 12) throw new Error('При первом запуске задайте INITIAL_ADMIN_PASSWORD длиной не менее 12 символов')
     const adminSalt = crypto.randomBytes(16).toString('hex')
-    const userSalt = crypto.randomBytes(16).toString('hex')
     await write('users', [
-      { id: id(), login: 'admin', role: 'admin', salt: adminSalt, passwordHash: hashPassword('admin123', adminSalt) },
-      { id: id(), login: 'user', role: 'user', salt: userSalt, passwordHash: hashPassword('user123', userSalt) }
+      { id: id(), login: adminLogin, role: 'admin', salt: adminSalt, passwordHash: hashPassword(adminPassword, adminSalt) }
     ])
   }
   try { await fs.access(files.exercises) } catch {
@@ -103,6 +105,7 @@ async function initialize() {
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost')
   const route = url.pathname
+  if (route === '/api/health' && req.method === 'GET') return respond(res, 200, { ok: true })
   if (route === '/api/login' && req.method === 'POST') {
     const body = await bodyOf(req)
     const users = await read('users')
